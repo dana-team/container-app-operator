@@ -8,7 +8,7 @@ A Helm chart for Kubernetes
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| config | object | `{"allowedHostnamePatterns":[{"explanation":"any hostname","match":".*"}],"autoscaleConfig":{"activationScale":3,"concurrency":10,"cpu":80,"maxReplicasLimit":100,"maxScaleDelay":600,"memory":70,"minReplicasLimit":10,"rps":200},"defaultResources":{"limits":{"cpu":"200m","memory":"200Mi"},"requests":{"cpu":"100m","memory":"100Mi"}},"dnsConfig":{"cname":"ingress.capp-zone.com.","issuerRef":{"group":"cert-manager.io","kind":"ClusterIssuer","name":"cert-issuer"},"provider":"dns-default","zone":"capp-zone.com."},"enabled":true,"gatewayAPI":{},"revisionHistoryLimit":10}` | Configuration for CappConfig CRD |
+| config | object | `{"allowedHostnamePatterns":[{"explanation":"any hostname","match":".*"}],"autoscaleConfig":{"activationScale":3,"concurrency":10,"cpu":80,"maxReplicasLimit":100,"maxScaleDelay":600,"memory":70,"minReplicasLimit":10,"rps":200},"defaultResources":{"limits":{"cpu":"200m","memory":"200Mi"},"requests":{"cpu":"100m","memory":"100Mi"}},"dnsConfig":{"cname":"ingress.capp-zone.com.","issuerRef":{"group":"cert-manager.io","kind":"ClusterIssuer","name":"cert-issuer"},"provider":"dns-default","ttl":"","zone":"capp-zone.com."},"enabled":true,"gatewayAPI":{},"revisionHistoryLimit":10}` | Configuration for CappConfig CRD |
 | config.allowedHostnamePatterns[0] | object | `{"explanation":"any hostname","match":".*"}` | A list of hostname patterns that Capp workload hostnames must match. Each entry has a required `match` (regex, anchored so it must match the whole hostname) and an optional `explanation` shown in webhook error messages. |
 | config.autoscaleConfig.activationScale | int | `3` | The default activation scale (minimum replicas before scaling starts). |
 | config.autoscaleConfig.concurrency | int | `10` | The default concurrency limit for autoscaling. |
@@ -28,6 +28,7 @@ A Helm chart for Kubernetes
 | config.dnsConfig.issuerRef.kind | string | `"ClusterIssuer"` | The kind of the certificate issuer (e.g. ClusterIssuer). |
 | config.dnsConfig.issuerRef.name | string | `"cert-issuer"` | The name of the certificate issuer. |
 | config.dnsConfig.provider | string | `"dns-default"` | The name of the Crossplane DNS provider config. |
+| config.dnsConfig.ttl | string | `""` | The TTL, in seconds, of CNAMEs created by the operator. Leave empty to use the provider default (3600). |
 | config.dnsConfig.zone | string | `"capp-zone.com."` | The DNS zone for the application. |
 | config.enabled | bool | `true` | Enable or disable creation of the CappConfig resource by Helm. |
 | config.gatewayAPI | object | `{}` | Route Capp hostnames through operator-managed Gateway API objects (HTTPRoute, ListenerSet, ClusterDomainClaim) instead of Knative DomainMappings. Needed when Knative uses net-gateway-api. Leave empty to keep DomainMappings. Example: `{gateway: {name: eg-external, namespace: eg-external}, localGatewayService: {name: knative-internal, namespace: envoy-gateway-system, port: 80}, tlsMode: ListenerSet, httpsPort: 443}`. See docs/gateway-api-routing.md. |
