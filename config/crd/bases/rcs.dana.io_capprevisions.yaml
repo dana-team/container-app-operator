@@ -9131,6 +9131,60 @@ spec:
                                 type: object
                             type: object
                         type: object
+                      imageUpdate:
+                        description: ImageUpdate configures registry tracking for
+                          one container image.
+                        properties:
+                          containerName:
+                            description: ContainerName names the container in configurationSpec
+                              to overlay. The container must omit image.
+                            minLength: 1
+                            type: string
+                          credentialsSecretRef:
+                            description: CredentialsSecretRef names a same-namespace
+                              Secret used only for registry discovery.
+                            properties:
+                              name:
+                                description: Name is the Secret name.
+                                minLength: 1
+                                type: string
+                            required:
+                            - name
+                            type: object
+                          repository:
+                            description: Repository is the registry repository without
+                              a tag or digest.
+                            minLength: 1
+                            type: string
+                          semver:
+                            description: Semver selects the highest registry tag matching
+                              a SemVer range.
+                            properties:
+                              prefix:
+                                description: |-
+                                  Prefix is removed literally and case-sensitively before SemVer evaluation.
+                                  For example, "v" accepts "v1.2.3" but not "1.2.3".
+                                type: string
+                              range:
+                                description: Range is a Masterminds SemVer constraint,
+                                  such as ">=1.0.0 <2.0.0".
+                                minLength: 1
+                                type: string
+                            required:
+                            - range
+                            type: object
+                          tag:
+                            description: Tag is an exact OCI tag to resolve.
+                            minLength: 1
+                            type: string
+                        required:
+                        - containerName
+                        - credentialsSecretRef
+                        - repository
+                        type: object
+                        x-kubernetes-validations:
+                        - message: exactly one of tag or semver must be set
+                          rule: has(self.tag) != has(self.semver)
                       logSpec:
                         description: LogSpec defines the configuration for shipping
                           Capp logs.

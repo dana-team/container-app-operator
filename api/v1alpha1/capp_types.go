@@ -46,8 +46,19 @@ const (
 	// Rollout condition types, set on every Capp. They are not part of the Ready summary.
 	// Available is True when the revisions serving traffic can serve it.
 	// RolloutSucceeded is True when the latest revision has fully rolled out.
-	CappConditionAvailable        = "Available"
-	CappConditionRolloutSucceeded = "RolloutSucceeded"
+	CappConditionAvailable           = "Available"
+	CappConditionRolloutSucceeded    = "RolloutSucceeded"
+	CappConditionImageUpdateResolved = "ImageUpdateResolved"
+
+	// Image update observation reasons.
+	ImageUpdateReasonPending              = "Pending"
+	ImageUpdateReasonResolved             = "Resolved"
+	ImageUpdateReasonCredentialNotFound   = "CredentialNotFound" // #nosec G101 -- API condition reason, not credential data.
+	ImageUpdateReasonCredentialInvalid    = "CredentialInvalid"  // #nosec G101 -- API condition reason, not credential data.
+	ImageUpdateReasonRegistryUnauthorized = "RegistryUnauthorized"
+	ImageUpdateReasonRegistryUnavailable  = "RegistryUnavailable"
+	ImageUpdateReasonNoMatchingTag        = "NoMatchingTag"
+	ImageUpdateReasonManifestNotFound     = "ManifestNotFound"
 
 	// Reasons for the Ready condition.
 	CappReadyReasonReady           = "Ready"
@@ -91,6 +102,53 @@ type CappSpec struct {
 
 	// VolumesSpec defines the volumes specification for the Capp.
 	VolumesSpec VolumesSpec `json:"volumesSpec,omitempty"`
+
+	// ImageUpdate configures registry tracking for one container image.
+	// +optional
+	ImageUpdate *ImageUpdateSpec `json:"imageUpdate,omitempty"`
+}
+
+// ImageUpdateSpec selects a registry image to track for one container.
+// +kubebuilder:validation:XValidation:rule="has(self.tag) != has(self.semver)",message="exactly one of tag or semver must be set"
+type ImageUpdateSpec struct {
+	// ContainerName names the container in configurationSpec to overlay. The container must omit image.
+	// +kubebuilder:validation:MinLength=1
+	ContainerName string `json:"containerName"`
+
+	// Repository is the registry repository without a tag or digest.
+	// +kubebuilder:validation:MinLength=1
+	Repository string `json:"repository"`
+
+	// CredentialsSecretRef names a same-namespace Secret used only for registry discovery.
+	CredentialsSecretRef ImageUpdateSecretReference `json:"credentialsSecretRef"`
+
+	// Tag is an exact OCI tag to resolve.
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	Tag *string `json:"tag,omitempty"`
+
+	// Semver selects the highest registry tag matching a SemVer range.
+	// +optional
+	Semver *ImageUpdateSemver `json:"semver,omitempty"`
+}
+
+// ImageUpdateSecretReference identifies a same-namespace registry credential Secret.
+type ImageUpdateSecretReference struct {
+	// Name is the Secret name.
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
+}
+
+// ImageUpdateSemver configures SemVer tag selection.
+type ImageUpdateSemver struct {
+	// Range is a Masterminds SemVer constraint, such as ">=1.0.0 <2.0.0".
+	// +kubebuilder:validation:MinLength=1
+	Range string `json:"range"`
+
+	// Prefix is removed literally and case-sensitively before SemVer evaluation.
+	// For example, "v" accepts "v1.2.3" but not "1.2.3".
+	// +optional
+	Prefix string `json:"prefix,omitempty"`
 }
 
 // ScaleSpec defines the scale specification for the Capp.
@@ -475,6 +533,31 @@ type CappStatus struct {
 	// Rollout shows the state of the staged rollout of the Capp.
 	// +optional
 	Rollout *RolloutStatus `json:"rollout,omitempty"`
+
+	// ImageUpdate contains the latest registry observation for image tracking.
+	// +optional
+	ImageUpdate *ImageUpdateStatus `json:"imageUpdate,omitempty"`
+}
+
+// ImageUpdateStatus records the latest registry observation.
+type ImageUpdateStatus struct {
+	// ObservedSource identifies the image source that produced this observation without exposing credential data.
+	ObservedSource string `json:"observedSource,omitempty"`
+
+	// SelectedTag is the tag selected during the latest successful observation.
+	SelectedTag string `json:"selectedTag,omitempty"`
+
+	// ResolvedDigest is the immutable digest resolved for selectedTag.
+	ResolvedDigest string `json:"resolvedDigest,omitempty"`
+
+	// LastObservedTime is when registry discovery last completed.
+	LastObservedTime *metav1.Time `json:"lastObservedTime,omitempty"`
+
+	// ObservedSecretResourceVersion identifies the credential Secret used for the latest observation.
+	ObservedSecretResourceVersion string `json:"observedSecretResourceVersion,omitempty"`
+
+	// Conditions describe registry observation independently from workload readiness.
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // +kubebuilder:object:root=true

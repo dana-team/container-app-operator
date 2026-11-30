@@ -43,6 +43,8 @@ A Helm chart for Kubernetes
 | controllerManager.manager.resources.requests.cpu | string | `"10m"` | Minimum CPU request for the controller manager container. |
 | controllerManager.manager.resources.requests.memory | string | `"64Mi"` | Minimum memory request for the controller manager container. |
 | controllerManager.podSecurityContext.runAsNonRoot | bool | `true` | Run controller manager pods as non-root user. |
+| controllerManager.registryCA.configMapName | string | `""` | Platform-owned ConfigMap containing an additional registry CA bundle. Set name and key together. |
+| controllerManager.registryCA.dataKey | string | `""` |  |
 | controllerManager.replicas | int | `1` | Number of replicas for the controller manager Deployment. |
 | controllerManager.serviceAccount.annotations | object | `{}` | Annotations to add to the service account used by the controller manager. |
 | kubernetesClusterDomain | string | `"cluster.local"` | Domain name of the Kubernetes cluster. |

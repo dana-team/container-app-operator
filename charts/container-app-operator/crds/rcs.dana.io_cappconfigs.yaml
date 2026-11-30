@@ -301,6 +301,19 @@ spec:
                 - gateway
                 - localGatewayService
                 type: object
+              imageUpdate:
+                default:
+                  pollInterval: 5m
+                description: ImageUpdate configures registry polling for tracked Capps.
+                properties:
+                  pollInterval:
+                    default: 5m
+                    description: PollInterval is the interval between registry observations.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: pollInterval must be at least one minute
+                      rule: duration(self) >= duration('1m')
+                type: object
               revisionHistoryLimit:
                 default: 10
                 description: RevisionHistoryLimit defines how many CappRevisions will

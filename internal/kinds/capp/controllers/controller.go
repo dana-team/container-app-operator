@@ -9,6 +9,7 @@ import (
 	cmapi "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 
 	"github.com/dana-team/container-app-operator/internal/kinds/capp/cappmeta"
+	"github.com/dana-team/container-app-operator/internal/kinds/capp/imageregistry"
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	nfspvcv1alpha1 "github.com/dana-team/nfspvc-operator/api/v1alpha1"
@@ -53,8 +54,9 @@ import (
 )
 
 const (
-	cappControllerName = "CappController"
-	RequeueTime        = 5 * time.Second
+	cappControllerName       = "CappController"
+	RequeueTime              = 5 * time.Second
+	credentialSecretIndexKey = "spec.imageUpdate.credentialsSecretRef.name"
 )
 
 // CappReconciler reconciles a Capp object
@@ -71,6 +73,9 @@ type CappReconciler struct {
 	// APIReader reads from the API server, bypassing the cache. The hostname claim is read through it, because the
 	// claim may have been created earlier in the same reconcile, before the cache has it.
 	APIReader client.Reader
+
+	// ImageResolver resolves configured registry tags. It is injectable so reconciliation can be tested without a registry.
+	ImageResolver imageResolver
 }
 
 // +kubebuilder:rbac:groups=rcs.dana.io,resources=capps,verbs=get;list;watch;create;update;patch;delete
@@ -83,7 +88,7 @@ type CappReconciler struct {
 // +kubebuilder:rbac:groups=logging.banzaicloud.io,resources=syslogngflows,verbs=get;list;watch;update;create;delete
 // +kubebuilder:rbac:groups=logging.banzaicloud.io,resources=syslogngoutputs,verbs=get;list;watch;update;create;delete
 // +kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
-// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;update;create;patch;delete
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=get;list;watch;update;create;patch
 // +kubebuilder:rbac:groups="events.k8s.io",resources=events,verbs=get;list;watch;update;create;patch;
@@ -96,6 +101,9 @@ type CappReconciler struct {
 // SetupWithManager sets up the controller with the Manager.
 func (r *CappReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	logger := mgr.GetLogger().WithName(cappControllerName)
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &cappv1alpha1.Capp{}, credentialSecretIndexKey, credentialSecretIndexValues); err != nil {
+		return fmt.Errorf("index Capps by registry credential Secret: %w", err)
+	}
 
 	var err error
 	if r.gatewayAPIInstalled, err = kindInstalled(mgr, schema.GroupVersionKind{Group: gatewayv1.GroupVersion.Group, Version: gatewayv1.GroupVersion.Version, Kind: rmanagers.HTTPRoute}); err != nil {
@@ -176,6 +184,11 @@ func (r *CappReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(r.findCappFromLabels),
 			builder.WithPredicates(issuedTLSSecretPredicate()),
+		).
+		Watches(
+			&corev1.Secret{},
+			handler.EnqueueRequestsFromMapFunc(r.findCappsForCredentialSecret),
+			builder.WithPredicates(registryCredentialSecretPredicate()),
 		)
 
 	if r.gatewayAPIInstalled {
@@ -505,6 +518,43 @@ func (r *CappReconciler) findCappsForCappConfig(ctx context.Context, _ client.Ob
 	return requests
 }
 
+func registryCredentialSecretPredicate() predicate.Predicate {
+	changed := func(oldSecret, newSecret *corev1.Secret) bool {
+		return oldSecret.Type != newSecret.Type || !equality.Semantic.DeepEqual(oldSecret.Data[corev1.DockerConfigJsonKey], newSecret.Data[corev1.DockerConfigJsonKey])
+	}
+	return predicate.TypedFuncs[client.Object]{
+		CreateFunc: func(e event.TypedCreateEvent[client.Object]) bool { return true },
+		DeleteFunc: func(e event.TypedDeleteEvent[client.Object]) bool { return true },
+		UpdateFunc: func(e event.TypedUpdateEvent[client.Object]) bool {
+			oldSecret, oldOK := e.ObjectOld.(*corev1.Secret)
+			newSecret, newOK := e.ObjectNew.(*corev1.Secret)
+			return oldOK && newOK && changed(oldSecret, newSecret)
+		},
+	}
+}
+
+// findCappsForCredentialSecret maps a credential change only to Capps that reference it in the same namespace.
+func (r *CappReconciler) findCappsForCredentialSecret(ctx context.Context, object client.Object) []reconcile.Request {
+	capps := &cappv1alpha1.CappList{}
+	if err := r.List(ctx, capps, client.InNamespace(object.GetNamespace()), client.MatchingFields{credentialSecretIndexKey: object.GetName()}); err != nil {
+		log.FromContext(ctx).Error(err, "failed to list Capps for registry credential change")
+		return nil
+	}
+	var requests []reconcile.Request
+	for _, capp := range capps.Items {
+		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&capp)})
+	}
+	return requests
+}
+
+func credentialSecretIndexValues(object client.Object) []string {
+	capp, ok := object.(*cappv1alpha1.Capp)
+	if !ok || capp.Spec.ImageUpdate == nil {
+		return nil
+	}
+	return []string{capp.Spec.ImageUpdate.CredentialsSecretRef.Name}
+}
+
 // findCappFromLabels finds the owner Capp of a resource based on labels.
 func (r *CappReconciler) findCappFromLabels(ctx context.Context, object client.Object) []reconcile.Request {
 	labels := object.GetLabels()
@@ -566,6 +616,18 @@ func (r *CappReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		return ctrl.Result{}, nil
 	}
 
+	imageResult, pollAfter, err := r.reconcileImageUpdate(ctx, &capp, cappConfig)
+	if err != nil {
+		if stderrors.Is(err, errImageObservationSuperseded) {
+			logger.Info("Image observation superseded during reconcile, requeuing")
+			return ctrl.Result{RequeueAfter: RequeueTime}, nil
+		}
+		return ctrl.Result{}, err
+	}
+	if imageResult != nil {
+		overlayResolvedImage(&capp, imageResult.Digest)
+	}
+
 	if err := ensureFinalizer(ctx, capp, rmClient); err != nil {
 		return ctrl.Result{}, fmt.Errorf("failed to ensure finalizer in Capp: %w", err)
 	}
@@ -587,7 +649,14 @@ func (r *CappReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		return ctrl.Result{}, fmt.Errorf("failed to sync Capp: %w", err)
 	}
 
+	if pollAfter > 0 && (requeueAfter == 0 || pollAfter < requeueAfter) {
+		requeueAfter = pollAfter
+	}
 	return ctrl.Result{RequeueAfter: requeueAfter}, nil
+}
+
+type imageResolver interface {
+	Resolve(context.Context, *cappv1alpha1.ImageUpdateSpec, *corev1.Secret) (imageregistry.Result, error)
 }
 
 // SyncApplication manages the lifecycle of Capp.

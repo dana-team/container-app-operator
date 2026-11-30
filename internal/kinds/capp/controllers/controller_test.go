@@ -11,6 +11,7 @@ import (
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	cappv1alpha1 "github.com/dana-team/container-app-operator/api/v1alpha1"
 	"github.com/dana-team/container-app-operator/internal/kinds/capp/cappmeta"
+	"github.com/dana-team/container-app-operator/internal/kinds/capp/imageregistry"
 	rmanagers "github.com/dana-team/container-app-operator/internal/kinds/capp/resourcemanagers"
 	nfspvcv1alpha1 "github.com/dana-team/nfspvc-operator/api/v1alpha1"
 	dnsrecordv1alpha1 "github.com/dana-team/provider-dns-v2/apis/namespaced/record/v1alpha1"
@@ -49,6 +50,23 @@ const (
 	nsName2            = "ns-2"
 	appContainerName   = "app"
 )
+
+func trackedCapp(name, namespace string) *cappv1alpha1.Capp {
+	return &cappv1alpha1.Capp{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Spec: cappv1alpha1.CappSpec{ImageUpdate: &cappv1alpha1.ImageUpdateSpec{
+			ContainerName:        appContainerName,
+			Repository:           "registry.example.com/team/app",
+			CredentialsSecretRef: cappv1alpha1.ImageUpdateSecretReference{Name: "registry-credentials"},
+		}},
+	}
+}
+
+type imageResolverFunc func(context.Context, *cappv1alpha1.ImageUpdateSpec, *corev1.Secret) (imageregistry.Result, error)
+
+func (f imageResolverFunc) Resolve(ctx context.Context, update *cappv1alpha1.ImageUpdateSpec, secret *corev1.Secret) (imageregistry.Result, error) {
+	return f(ctx, update, secret)
+}
 
 func TestHasConflictError(t *testing.T) {
 	conflictErr := apierrors.NewConflict(schema.GroupResource{Resource: "capps"}, "capp-a", errors.New("conflict"))
@@ -672,28 +690,18 @@ func TestFindCappsForCappConfig(t *testing.T) {
 			expected: nil,
 		},
 		{
-			name: "returns request for single Capp",
-			capps: []client.Object{
-				&cappv1alpha1.Capp{
-					ObjectMeta: metav1.ObjectMeta{Name: cappNameA, Namespace: nsName1},
-				},
-			},
+			name:  "returns request for single Capp",
+			capps: []client.Object{trackedCapp(cappNameA, nsName1)},
 			expected: []reconcile.Request{
 				{NamespacedName: types.NamespacedName{Name: cappNameA, Namespace: nsName1}},
 			},
 		},
 		{
-			name: "returns requests for Capps across namespaces",
+			name: "returns requests for tracked and untracked Capps across namespaces",
 			capps: []client.Object{
-				&cappv1alpha1.Capp{
-					ObjectMeta: metav1.ObjectMeta{Name: cappNameA, Namespace: nsName1},
-				},
-				&cappv1alpha1.Capp{
-					ObjectMeta: metav1.ObjectMeta{Name: cappNameB, Namespace: nsName2},
-				},
-				&cappv1alpha1.Capp{
-					ObjectMeta: metav1.ObjectMeta{Name: cappNameC, Namespace: nsName1},
-				},
+				trackedCapp(cappNameA, nsName1),
+				trackedCapp(cappNameB, nsName2),
+				&cappv1alpha1.Capp{ObjectMeta: metav1.ObjectMeta{Name: cappNameC, Namespace: nsName1}},
 			},
 			expected: []reconcile.Request{
 				{NamespacedName: types.NamespacedName{Name: cappNameA, Namespace: nsName1}},
@@ -714,6 +722,122 @@ func TestFindCappsForCappConfig(t *testing.T) {
 			result := r.findCappsForCappConfig(ctx, cappConfig)
 			assert.ElementsMatch(t, tt.expected, result)
 		})
+	}
+}
+
+func TestCachedImageUpdateObservation(t *testing.T) {
+	const source = "source"
+
+	now := time.Date(2026, time.November, 30, 10, 0, 0, 0, time.UTC)
+	observed := metav1.NewTime(now.Add(-time.Minute))
+	status := &cappv1alpha1.ImageUpdateStatus{
+		ObservedSource:                source,
+		ObservedSecretResourceVersion: "1",
+		SelectedTag:                   "stable",
+		ResolvedDigest:                "sha256:abc",
+		LastObservedTime:              &observed,
+	}
+	registryUnavailable := status.DeepCopy()
+	registryUnavailable.Conditions = []metav1.Condition{{
+		Type:   cappv1alpha1.CappConditionImageUpdateResolved,
+		Reason: string(imageregistry.ReasonRegistryUnavailable),
+	}}
+
+	tests := []struct {
+		name                  string
+		status                *cappv1alpha1.ImageUpdateStatus
+		source                string
+		secretResourceVersion string
+		pollInterval          time.Duration
+		wantRemaining         time.Duration
+		wantCached            bool
+	}{
+		{
+			name:                  "returns cached observation before poll interval",
+			status:                status,
+			source:                source,
+			secretResourceVersion: "1",
+			pollInterval:          5 * time.Minute,
+			wantRemaining:         4 * time.Minute,
+			wantCached:            true,
+		},
+		{
+			name:                  "observes when credential Secret changed",
+			status:                status,
+			source:                source,
+			secretResourceVersion: "2",
+			pollInterval:          5 * time.Minute,
+			wantCached:            false,
+		},
+		{
+			name:                  "observes when image source changed",
+			status:                status,
+			source:                "other-source",
+			secretResourceVersion: "1",
+			pollInterval:          5 * time.Minute,
+			wantCached:            false,
+		},
+		{
+			name:                  "observes when poll interval elapsed",
+			status:                status,
+			source:                source,
+			secretResourceVersion: "1",
+			pollInterval:          time.Minute,
+			wantCached:            false,
+		},
+		{
+			name:                  "retries registry unavailability",
+			status:                registryUnavailable,
+			source:                source,
+			secretResourceVersion: "1",
+			pollInterval:          5 * time.Minute,
+			wantCached:            false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, remaining, cached := cachedImageUpdateObservation(tt.status, tt.source, tt.secretResourceVersion, tt.pollInterval, now)
+			if cached != tt.wantCached {
+				t.Errorf("cachedImageUpdateObservation() cached = %t, want %t", cached, tt.wantCached)
+			}
+			if remaining != tt.wantRemaining {
+				t.Errorf("cachedImageUpdateObservation() remaining = %s, want %s", remaining, tt.wantRemaining)
+			}
+			if tt.wantCached && (result == nil || result.Digest != "sha256:abc") {
+				t.Errorf("cachedImageUpdateObservation() result = %#v, want resolved digest", result)
+			}
+		})
+	}
+}
+
+func TestReconcileImageUpdateStopsWhenCredentialChangesDuringResolution(t *testing.T) {
+	ctx := context.Background()
+	capp := trackedCapp(cappNameA, nsName1)
+	capp.Status.ImageUpdate = &cappv1alpha1.ImageUpdateStatus{
+		ObservedSource: imageUpdateSourceID(capp.Spec.ImageUpdate),
+	}
+	secret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: capp.Spec.ImageUpdate.CredentialsSecretRef.Name, Namespace: capp.Namespace},
+		Data:       map[string][]byte{corev1.DockerConfigJsonKey: []byte("old")},
+	}
+	k8sClient := fake.NewClientBuilder().WithScheme(newScheme()).WithObjects(capp, secret).WithStatusSubresource(&cappv1alpha1.Capp{}).Build()
+	resolver := imageResolverFunc(func(_ context.Context, _ *cappv1alpha1.ImageUpdateSpec, _ *corev1.Secret) (imageregistry.Result, error) {
+		rotatedSecret := &corev1.Secret{}
+		if err := k8sClient.Get(ctx, types.NamespacedName{Namespace: capp.Namespace, Name: secret.Name}, rotatedSecret); err != nil {
+			return imageregistry.Result{}, err
+		}
+		rotatedSecret.Data[corev1.DockerConfigJsonKey] = []byte("new")
+		if err := k8sClient.Update(ctx, rotatedSecret); err != nil {
+			return imageregistry.Result{}, err
+		}
+		return imageregistry.Result{Tag: "stable", Digest: "sha256:new"}, nil
+	})
+	r := &CappReconciler{Client: k8sClient, ImageResolver: resolver}
+
+	_, _, err := r.reconcileImageUpdate(ctx, capp, &cappv1alpha1.CappConfig{})
+	if !errors.Is(err, errImageObservationSuperseded) {
+		t.Errorf("reconcileImageUpdate() error = %v, want %v", err, errImageObservationSuperseded)
 	}
 }
 

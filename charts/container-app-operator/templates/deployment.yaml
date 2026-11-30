@@ -29,6 +29,14 @@ spec:
         env:
         - name: KUBERNETES_CLUSTER_DOMAIN
           value: {{ quote .Values.kubernetesClusterDomain }}
+        {{- $registryCA := .Values.controllerManager.registryCA }}
+        {{- if or $registryCA.configMapName $registryCA.dataKey }}
+        {{- if not (and $registryCA.configMapName $registryCA.dataKey) }}
+        {{- fail "controllerManager.registryCA.configMapName and dataKey must be configured together" }}
+        {{- end }}
+        - name: REGISTRY_CA_FILE
+          value: /etc/container-app-operator/registry-ca/{{ $registryCA.dataKey }}
+        {{- end }}
         image: {{ .Values.controllerManager.manager.image.repository }}:{{ .Values.controllerManager.manager.image.tag
           | default .Chart.AppVersion }}
         imagePullPolicy: {{ .Values.controllerManager.manager.imagePullPolicy }}
@@ -60,6 +68,11 @@ spec:
         - mountPath: /tmp/k8s-webhook-server/serving-certs
           name: cert
           readOnly: true
+        {{- if and $registryCA.configMapName $registryCA.dataKey }}
+        - mountPath: /etc/container-app-operator/registry-ca
+          name: registry-ca
+          readOnly: true
+        {{- end }}
       securityContext: {{- toYaml .Values.controllerManager.podSecurityContext | nindent
         8 }}
       serviceAccountName: {{ include "container-app-operator.fullname" . }}-controller-manager
@@ -69,3 +82,11 @@ spec:
         secret:
           defaultMode: 420
           secretName: webhook-server-cert
+      {{- if and $registryCA.configMapName $registryCA.dataKey }}
+      - name: registry-ca
+        configMap:
+          name: {{ $registryCA.configMapName }}
+          items:
+          - key: {{ $registryCA.dataKey }}
+            path: {{ $registryCA.dataKey }}
+      {{- end }}

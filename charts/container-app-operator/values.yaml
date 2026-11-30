@@ -48,6 +48,11 @@ controllerManager:
     # -- Annotations to add to the service account used by the controller manager.
     annotations: {}
 
+  registryCA:
+    # -- Platform-owned ConfigMap containing an additional registry CA bundle. Set name and key together.
+    configMapName: ""
+    dataKey: ""
+
 # -- Domain name of the Kubernetes cluster.
 kubernetesClusterDomain: cluster.local
 
