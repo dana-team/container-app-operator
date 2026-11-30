@@ -12,10 +12,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Masterminds/semver/v3"
 	cappv1alpha1 "github.com/dana-team/container-app-operator/api/v1alpha1"
 	cappmeta "github.com/dana-team/container-app-operator/internal/kinds/capp/cappmeta"
 	rmanagers "github.com/dana-team/container-app-operator/internal/kinds/capp/resourcemanagers"
 	"github.com/dana-team/container-app-operator/internal/kinds/capp/rollout"
+	imagename "github.com/google/go-containerregistry/pkg/name"
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -174,7 +176,63 @@ func (c *CappValidator) handle(ctx context.Context, operation admissionv1.Operat
 		return admission.Denied(err.Error())
 	}
 
+	if err := validateImageUpdate(capp); err != nil {
+		return admission.Denied(err.Error())
+	}
+
 	return admission.Allowed("")
+}
+
+func validateImageUpdate(capp cappv1alpha1.Capp) error {
+	imageUpdate := capp.Spec.ImageUpdate
+	if imageUpdate == nil {
+		for _, container := range capp.Spec.ConfigurationSpec.Template.Spec.Containers {
+			if container.Image == "" {
+				return fmt.Errorf("invalid container %q: image is required when imageUpdate is not configured", container.Name)
+			}
+		}
+		return nil
+	}
+
+	trackedContainerIndex := -1
+	for i := range capp.Spec.ConfigurationSpec.Template.Spec.Containers {
+		if capp.Spec.ConfigurationSpec.Template.Spec.Containers[i].Name == imageUpdate.ContainerName {
+			trackedContainerIndex = i
+			break
+		}
+	}
+	if trackedContainerIndex == -1 {
+		return fmt.Errorf("invalid imageUpdate.containerName %q: no matching container in configurationSpec", imageUpdate.ContainerName)
+	}
+	trackedContainer := capp.Spec.ConfigurationSpec.Template.Spec.Containers[trackedContainerIndex]
+	if trackedContainer.Image != "" {
+		return fmt.Errorf("invalid imageUpdate.containerName %q: matching container must omit image", imageUpdate.ContainerName)
+	}
+	for i, container := range capp.Spec.ConfigurationSpec.Template.Spec.Containers {
+		if i != trackedContainerIndex && container.Image == "" {
+			return fmt.Errorf("invalid container %q: image is required when imageUpdate targets %q", container.Name, imageUpdate.ContainerName)
+		}
+	}
+
+	if _, err := imagename.NewRepository(imageUpdate.Repository, imagename.StrictValidation); err != nil {
+		return fmt.Errorf("invalid imageUpdate.repository %q: must be a standard registry repository without a tag or digest", imageUpdate.Repository)
+	}
+	if imageUpdate.Tag == nil && imageUpdate.Semver == nil || imageUpdate.Tag != nil && imageUpdate.Semver != nil {
+		return errors.New("invalid imageUpdate: exactly one of tag or semver must be set")
+	}
+
+	if imageUpdate.Tag != nil {
+		if _, err := imagename.NewTag(imageUpdate.Repository+":"+*imageUpdate.Tag, imagename.StrictValidation); err != nil {
+			return fmt.Errorf("invalid imageUpdate.tag %q: must be a valid OCI tag", *imageUpdate.Tag)
+		}
+	}
+	if imageUpdate.Semver != nil {
+		if _, err := semver.NewConstraint(imageUpdate.Semver.Range); err != nil {
+			return fmt.Errorf("invalid imageUpdate.semver.range: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func validateHostnameImmutability(operation admissionv1.Operation, capp cappv1alpha1.Capp, oldCapp *cappv1alpha1.Capp) error {

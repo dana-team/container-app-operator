@@ -200,6 +200,11 @@ func (k KnativeServiceManager) Manage(ctx context.Context, capp cappv1alpha1.Cap
 
 // createOrUpdate creates or updates a KSVC resource.
 func (k KnativeServiceManager) createOrUpdate(ctx context.Context, capp cappv1alpha1.Capp) error {
+	if capp.Spec.ImageUpdate != nil && (capp.Status.ImageUpdate == nil || capp.Status.ImageUpdate.ResolvedDigest == "") {
+		// A tracked container deliberately omits its static image. Do not create an invalid Service until
+		// registry discovery has supplied an immutable image.
+		return nil
+	}
 	knativeServiceFromCapp := k.prepareResource(capp, ctx)
 	knativeService := knativev1.Service{}
 

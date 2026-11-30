@@ -47,6 +47,13 @@ Defines NFS persistent storage volumes with:
 - `path`: Export path
 - `capacity`: Storage size (e.g., `200Gi`)
 
+### `imageUpdate`
+Tracks one container image through a registry and overlays that container with a resolved immutable digest. Image modes are mutually exclusive: without `imageUpdate`, every container needs an `image`; with `imageUpdate`, its named container must omit `image` while every other container still needs one. Switching modes is one Capp update: add `imageUpdate` while removing the tracked container's `image`, or remove `imageUpdate` while adding a static `image`. Set `containerName`, a repository with an explicit registry host but no tag or digest, and a same-namespace `kubernetes.io/dockerconfigjson` Secret used only for registry discovery. The Secret is not added to workload image pulls; configure `imagePullSecrets` or the ServiceAccount separately.
+
+Set exactly one of `tag` (any valid OCI tag, including `stable` or `latest`) or `semver` (`range` plus an optional literal, case-sensitive `prefix`). `CappConfig.spec.imageUpdate.pollInterval` controls polling for all tracked Capps, defaults to five minutes, and cannot be below one minute.
+
+Registry observations appear in `status.imageUpdate`. `ImageUpdateResolved` reports discovery separately from `Ready`, `Available`, and `RolloutSucceeded`; before the first lookup it is `Unknown` with reason `Pending`.
+
 ## How to Use Capp
 
 Step-by-step instructions for common scenarios (assumes the operator is installed).
@@ -141,6 +148,26 @@ kubectl patch capp my-app -n my-namespace --type=merge -p '{"spec":{"state":"ena
 kubectl get capp my-app -n my-namespace              # Ready status and reason
 kubectl get capp my-app -n my-namespace -o wide      # adds the Ready message
 kubectl describe capp my-app -n my-namespace         # all conditions
+```
+
+### Track a Registry Image
+
+Create a `kubernetes.io/dockerconfigjson` Secret in the Capp namespace, then configure the tracked container. The operator uses the credential only to discover the image; it does not inject it into the workload.
+
+```yaml
+spec:
+  configurationSpec:
+    template:
+      spec:
+        containers:
+          - name: my-app
+            # image is omitted while this container is tracked
+  imageUpdate:
+    containerName: my-app
+    repository: registry.example.com/myorg/my-app
+    credentialsSecretRef:
+      name: registry-credentials
+    tag: stable
 ```
 
 #### Status conditions

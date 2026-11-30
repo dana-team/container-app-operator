@@ -913,6 +913,82 @@ func TestValidateRolloutStrategy(t *testing.T) {
 	}
 }
 
+func TestValidateImageUpdate(t *testing.T) {
+	const (
+		repository                      = "registry.example.com/team/app"
+		invalidImageUpdateRepositoryMsg = "invalid imageUpdate.repository"
+	)
+	tag := "stable"
+	tests := []struct {
+		name   string
+		update *cappv1alpha1.ImageUpdateSpec
+		image  string
+		want   string
+	}{
+		{name: "exact tag", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository, Tag: &tag}},
+		{name: "semver selection", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "registry.example.com:5000/team/app", Semver: &cappv1alpha1.ImageUpdateSemver{Range: "^1.0"}}},
+		{name: "missing selection", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository}, want: "exactly one of tag or semver"},
+		{name: "both selections", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository, Tag: &tag, Semver: &cappv1alpha1.ImageUpdateSemver{Range: "^1.0"}}, want: "exactly one of tag or semver"},
+		{name: "invalid semver range", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository, Semver: &cappv1alpha1.ImageUpdateSemver{Range: "invalid"}}, want: "imageUpdate.semver.range"},
+		{name: "missing container", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: "missing", Repository: repository, Tag: &tag}, want: "no matching container"},
+		{name: "image on tracked container", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository, Tag: &tag}, image: "registry.example.com/team/app:static", want: "must omit image"},
+		{name: "implicit registry", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "team/app", Tag: &tag}, want: invalidImageUpdateRepositoryMsg},
+		{name: "invalid registry port", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "registry.example.com:http/team/app", Tag: &tag}, want: invalidImageUpdateRepositoryMsg},
+		{name: "tagged repository", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "registry.example.com/team/app:stable", Tag: &tag}, want: invalidImageUpdateRepositoryMsg},
+		{name: "digest repository", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "registry.example.com/team/app@sha256:abc", Tag: &tag}, want: invalidImageUpdateRepositoryMsg},
+		{name: "invalid tag", update: &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: repository, Tag: ptr.To("bad/tag")}, want: "valid OCI tag"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			capp := newCapp("")
+			capp.Spec.ConfigurationSpec.Template.Spec.Containers = []corev1.Container{{Name: testContainerName, Image: tt.image}}
+			capp.Spec.ImageUpdate = tt.update
+
+			err := validateImageUpdate(*capp)
+			if tt.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
+func TestValidateStaticImageMode(t *testing.T) {
+	tests := []struct {
+		name       string
+		containers []corev1.Container
+		want       string
+	}{
+		{name: "image on every container", containers: []corev1.Container{{Name: "app", Image: "registry.example.com/team/app:static"}, {Name: "sidecar", Image: "registry.example.com/team/sidecar:static"}}},
+		{name: "missing image", containers: []corev1.Container{{Name: "app"}}, want: "image is required when imageUpdate is not configured"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			capp := newCapp("")
+			capp.Spec.ConfigurationSpec.Template.Spec.Containers = tt.containers
+
+			err := validateImageUpdate(*capp)
+			if tt.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
+func TestValidateImageUpdateRequiresStaticImageForOtherContainers(t *testing.T) {
+	tag := "stable"
+	capp := newCapp("")
+	capp.Spec.ConfigurationSpec.Template.Spec.Containers = []corev1.Container{{Name: testContainerName}, {Name: "sidecar"}}
+	capp.Spec.ImageUpdate = &cappv1alpha1.ImageUpdateSpec{ContainerName: testContainerName, Repository: "registry.example.com/team/app", Tag: &tag}
+
+	require.ErrorContains(t, validateImageUpdate(*capp), "image is required when imageUpdate targets")
+}
+
 func TestValidateRolloutAnnotation(t *testing.T) {
 	tests := []struct {
 		name       string

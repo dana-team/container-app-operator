@@ -47,6 +47,19 @@ type CappConfigSpec struct {
 	// When unset, hostnames are served through DomainMappings. See docs/gateway-api-routing.md.
 	// +optional
 	GatewayAPI *GatewayAPIConfig `json:"gatewayAPI,omitempty"`
+
+	// ImageUpdate configures registry polling for tracked Capps.
+	// +optional
+	// +kubebuilder:default:={pollInterval:"5m"}
+	ImageUpdate CappConfigImageUpdate `json:"imageUpdate,omitempty"`
+}
+
+// CappConfigImageUpdate configures registry polling for all tracked Capps.
+type CappConfigImageUpdate struct {
+	// PollInterval is the interval between registry observations.
+	// +kubebuilder:default:="5m"
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1m')",message="pollInterval must be at least one minute"
+	PollInterval string `json:"pollInterval,omitempty"`
 }
 
 // GatewayTLSMode selects how HTTPS is served for a Capp hostname when GatewayAPI is set.

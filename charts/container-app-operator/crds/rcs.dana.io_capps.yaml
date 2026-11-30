@@ -8959,6 +8959,58 @@ spec:
                         type: object
                     type: object
                 type: object
+              imageUpdate:
+                description: ImageUpdate configures registry tracking for one container
+                  image.
+                properties:
+                  containerName:
+                    description: ContainerName names the container in configurationSpec
+                      to overlay. The container must omit image.
+                    minLength: 1
+                    type: string
+                  credentialsSecretRef:
+                    description: CredentialsSecretRef names a same-namespace Secret
+                      used only for registry discovery.
+                    properties:
+                      name:
+                        description: Name is the Secret name.
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  repository:
+                    description: Repository is the registry repository without a tag
+                      or digest.
+                    minLength: 1
+                    type: string
+                  semver:
+                    description: Semver selects the highest registry tag matching
+                      a SemVer range.
+                    properties:
+                      prefix:
+                        description: Prefix is removed literally and case-sensitively
+                          before SemVer evaluation.
+                        type: string
+                      range:
+                        description: Range is a Masterminds SemVer constraint.
+                        minLength: 1
+                        type: string
+                    required:
+                    - range
+                    type: object
+                  tag:
+                    description: Tag is an exact OCI tag to resolve.
+                    minLength: 1
+                    type: string
+                required:
+                - containerName
+                - credentialsSecretRef
+                - repository
+                type: object
+                x-kubernetes-validations:
+                - message: exactly one of tag or semver must be set
+                  rule: has(self.tag) != has(self.semver)
               logSpec:
                 description: LogSpec defines the configuration for shipping Capp logs.
                 properties:
@@ -9228,6 +9280,87 @@ spec:
                   - type
                   type: object
                 type: array
+              imageUpdate:
+                description: ImageUpdate contains the latest registry observation
+                  for image tracking.
+                properties:
+                  conditions:
+                    description: Conditions describe registry observation independently
+                      from workload readiness.
+                    items:
+                      description: Condition contains details for one aspect of the
+                        current state of this API Resource.
+                      properties:
+                        lastTransitionTime:
+                          description: |-
+                            lastTransitionTime is the last time the condition transitioned from one status to another.
+                            This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                          format: date-time
+                          type: string
+                        message:
+                          description: |-
+                            message is a human readable message indicating details about the transition.
+                            This may be an empty string.
+                          maxLength: 32768
+                          type: string
+                        observedGeneration:
+                          description: |-
+                            observedGeneration represents the .metadata.generation that the condition was set based upon.
+                            For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                            with respect to the current state of the instance.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                        reason:
+                          description: |-
+                            reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                            Producers of specific condition types may define expected values and meanings for this field,
+                            and whether the values are considered a guaranteed API.
+                            The value should be a CamelCase string.
+                            This field may not be empty.
+                          maxLength: 1024
+                          minLength: 1
+                          pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                          type: string
+                        status:
+                          description: status of the condition, one of True, False,
+                            Unknown.
+                          enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                          type: string
+                        type:
+                          description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                          maxLength: 316
+                          pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                          type: string
+                      required:
+                      - lastTransitionTime
+                      - message
+                      - reason
+                      - status
+                      - type
+                      type: object
+                    type: array
+                  lastObservedTime:
+                    description: LastObservedTime is when registry discovery last
+                      completed.
+                    format: date-time
+                    type: string
+                  observedSource:
+                    description: ObservedSource identifies the image source that produced
+                      this observation without exposing credential data.
+                    type: string
+                  resolvedDigest:
+                    description: ResolvedDigest is the immutable digest resolved for
+                      selectedTag.
+                    type: string
+                  selectedTag:
+                    description: SelectedTag is the tag selected during the latest
+                      successful observation.
+                    type: string
+                type: object
               knativeObjectStatus:
                 description: |-
                   KnativeObjectStatus represents the Status stanza of the Service resource.

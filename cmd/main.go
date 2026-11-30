@@ -30,6 +30,7 @@ import (
 
 	cappv1alpha1 "github.com/dana-team/container-app-operator/api/v1alpha1"
 	cappcontroller "github.com/dana-team/container-app-operator/internal/kinds/capp/controllers"
+	"github.com/dana-team/container-app-operator/internal/kinds/capp/imageregistry"
 	crcontroller "github.com/dana-team/container-app-operator/internal/kinds/capprevision/controllers"
 	webhooks "github.com/dana-team/container-app-operator/internal/webhook/rcs/v1alpha1"
 	nfspvcv1alpha1 "github.com/dana-team/nfspvc-operator/api/v1alpha1"
@@ -157,12 +158,21 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err = (&cappcontroller.CappReconciler{
+	cappReconciler := &cappcontroller.CappReconciler{
 		Client:        mgr.GetClient(),
 		Scheme:        mgr.GetScheme(),
 		EventRecorder: mgr.GetEventRecorder("container-app-controller"),
 		APIReader:     mgr.GetAPIReader(),
-	}).SetupWithManager(mgr); err != nil {
+	}
+	if registryCAFile := os.Getenv("REGISTRY_CA_FILE"); registryCAFile != "" {
+		resolver, resolverErr := imageregistry.NewResolverWithCABundle(registryCAFile)
+		if resolverErr != nil {
+			setupLog.Error(resolverErr, "unable to configure registry CA bundle")
+			os.Exit(1)
+		}
+		cappReconciler.ImageResolver = resolver
+	}
+	if err = cappReconciler.SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Capp")
 		os.Exit(1)
 	}
