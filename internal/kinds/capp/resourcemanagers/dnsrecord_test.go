@@ -139,6 +139,63 @@ func TestDNSRecordManagerCreateOrUpdate(t *testing.T) {
 		require.Equal(t, cappName, got.OwnerReferences[0].Name)
 	})
 
+	t.Run("leaves TTL unset when not configured", func(t *testing.T) {
+		dm := newDNSRecordManager(newDNSRecordClient())
+		capp := newCappWithHostname(hostnameBare)
+
+		require.NoError(t, dm.createOrUpdate(ctx, capp))
+
+		got := &dnsrecordv1alpha1.CNAMERecord{}
+		require.NoError(t, dm.K8sClient.Get(ctx, types.NamespacedName{Name: hostnameFQDN, Namespace: cappNamespace}, got))
+		require.Nil(t, got.Spec.ForProvider.TTL)
+	})
+
+	t.Run("sets TTL from CappConfig on create", func(t *testing.T) {
+		dm := newDNSRecordManager(newDNSRecordClient())
+		ttl := int32(300)
+		dm.CappConfig.Spec.DNSConfig.TTL = &ttl
+		capp := newCappWithHostname(hostnameBare)
+
+		require.NoError(t, dm.createOrUpdate(ctx, capp))
+
+		got := &dnsrecordv1alpha1.CNAMERecord{}
+		require.NoError(t, dm.K8sClient.Get(ctx, types.NamespacedName{Name: hostnameFQDN, Namespace: cappNamespace}, got))
+		require.NotNil(t, got.Spec.ForProvider.TTL)
+		require.Equal(t, float64(300), *got.Spec.ForProvider.TTL)
+	})
+
+	t.Run("updates when TTL differs", func(t *testing.T) {
+		staleTTL := float64(3600)
+		existing := newCNAMERecord(func(rec *dnsrecordv1alpha1.CNAMERecord) {
+			rec.Spec.ForProvider.TTL = &staleTTL
+		})
+		dm := newDNSRecordManager(newDNSRecordClient(existing))
+		ttl := int32(60)
+		dm.CappConfig.Spec.DNSConfig.TTL = &ttl
+		capp := newCappWithHostname(hostnameBare)
+
+		require.NoError(t, dm.createOrUpdate(ctx, capp))
+
+		got := &dnsrecordv1alpha1.CNAMERecord{}
+		require.NoError(t, dm.K8sClient.Get(ctx, types.NamespacedName{Name: hostnameFQDN, Namespace: cappNamespace}, got))
+		require.Equal(t, float64(60), *got.Spec.ForProvider.TTL)
+	})
+
+	t.Run("keeps existing TTL when not configured", func(t *testing.T) {
+		existingTTL := float64(3600)
+		existing := newCNAMERecord(func(rec *dnsrecordv1alpha1.CNAMERecord) {
+			rec.Spec.ForProvider.TTL = &existingTTL
+		})
+		dm := newDNSRecordManager(newDNSRecordClient(existing))
+		capp := newCappWithHostname(hostnameBare)
+
+		require.NoError(t, dm.createOrUpdate(ctx, capp))
+
+		got := &dnsrecordv1alpha1.CNAMERecord{}
+		require.NoError(t, dm.K8sClient.Get(ctx, types.NamespacedName{Name: hostnameFQDN, Namespace: cappNamespace}, got))
+		require.Equal(t, existingTTL, *got.Spec.ForProvider.TTL)
+	})
+
 	t.Run("skips update when unchanged", func(t *testing.T) {
 		dm := newDNSRecordManager(newDNSRecordClient())
 		capp := newCappWithHostname(hostnameBare)

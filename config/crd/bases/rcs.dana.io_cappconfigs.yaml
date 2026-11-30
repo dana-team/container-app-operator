@@ -211,6 +211,13 @@ spec:
                     description: Provider defines the DNS provider.
                     minLength: 1
                     type: string
+                  ttl:
+                    description: |-
+                      TTL defines the TTL, in seconds, of the CNAME records created for Capp Hostnames.
+                      When unset, the DNS provider default (3600) is used.
+                    format: int32
+                    minimum: 1
+                    type: integer
                   zone:
                     description: Zone defines the DNS zone for Capp Hostnames.
                     minLength: 1

@@ -57,6 +57,10 @@ func (r DNSRecordManager) prepareResource(capp cappv1alpha1.Capp) dnsrecordv1alp
 			},
 		},
 	}
+	if dnsConfig.TTL != nil {
+		ttl := float64(*dnsConfig.TTL)
+		dnsRecord.Spec.ForProvider.TTL = &ttl
+	}
 	dnsRecord.Spec.ProviderConfigReference = &xpv2.ProviderConfigReference{
 		Name: dnsConfig.Provider,
 		Kind: ClusterProviderConfigKind,
@@ -133,12 +137,16 @@ func (r DNSRecordManager) createOrUpdate(ctx context.Context, capp cappv1alpha1.
 }
 
 // copyManagedDnsFields copies only the relevant fields from the desired DNSRecord fields.
+// TTL is copied only when set, so a TTL late-initialized by the provider is not cleared.
 func copyManagedDnsFields(current, desired dnsrecordv1alpha1.CNAMERecordParameters) dnsrecordv1alpha1.CNAMERecordParameters {
 	out := *current.DeepCopy()
 	src := desired.DeepCopy()
 	out.Name = src.Name
 	out.Zone = src.Zone
 	out.Cname = src.Cname
+	if src.TTL != nil {
+		out.TTL = src.TTL
+	}
 	return out
 }
 

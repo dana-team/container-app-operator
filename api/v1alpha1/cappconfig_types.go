@@ -135,6 +135,11 @@ type DNSConfig struct {
 	// CNAME defines the CNAME record that will be used for Capp Hostnames.
 	// +kubebuilder:validation:MinLength=1
 	CNAME string `json:"cname"`
+	// TTL defines the TTL, in seconds, of the CNAME records created for Capp Hostnames.
+	// When unset, the DNS provider default (3600) is used.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	TTL *int32 `json:"ttl,omitempty"`
 	// Provider defines the DNS provider.
 	// +kubebuilder:validation:MinLength=1
 	Provider string `json:"provider"`

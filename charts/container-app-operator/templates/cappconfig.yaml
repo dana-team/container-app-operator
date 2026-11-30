@@ -18,6 +18,10 @@ spec:
   dnsConfig:
     zone: "{{ .Values.config.dnsConfig.zone }}"
     cname: "{{ .Values.config.dnsConfig.cname }}"
+    {{- $ttl := .Values.config.dnsConfig.ttl }}
+    {{- if not (or (kindIs "invalid" $ttl) (eq (toString $ttl) "")) }}
+    ttl: {{ $ttl }}
+    {{- end }}
     provider: "{{ .Values.config.dnsConfig.provider }}"
     issuerRef:
       name: "{{ .Values.config.dnsConfig.issuerRef.name }}"

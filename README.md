@@ -158,6 +158,7 @@ spec:
   dnsConfig:
     zone: "capp-zone.com."
     cname: "ingress.capp-zone.com."
+    ttl: 300 # optional, defaults to the provider default (3600)
     provider: "dns-default"
     issuerRef:
       name: "cert-issuer"
