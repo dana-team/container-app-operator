@@ -1,0 +1,70 @@
+# CI: stacked pull requests
+# The tests and lint workflows run on pull requests into main. A stacked pull
+# request targets the branch of the one below it, so they do not run on it.
+# This workflow runs them on the top pull request of a stack: one whose head
+# branch no open pull request targets. The top holds every change of the
+# stack, so one run covers all of it; the pull requests below it are tested
+# again when they are retargeted to main and rebased.
+#
+# There is no path filter: a pull request's diff is against its base, so it
+# shows only the top part of the stack, not what the run tests.
+name: tests (stack)
+
+on:
+  pull_request:
+    branches-ignore: ["main"]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-stack-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  top:
+    name: Find the top of the stack
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      is_top: ${{ steps.check.outputs.is_top }}
+    steps:
+      - name: Check for pull requests stacked on this one
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          # A fork's branch cannot be the base of a pull request here.
+          stacked=0
+          if [ "$SAME_REPO" = "true" ]; then
+            stacked=$(gh pr list --state open --base "$HEAD_REF" --json number --jq length)
+          fi
+          if [ "$stacked" -eq 0 ]; then
+            echo "is_top=true" >> "$GITHUB_OUTPUT"
+            echo "Top of its stack: running the tests."
+          else
+            echo "is_top=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$stacked open pull request(s) are stacked on $HEAD_REF; the tests run on the top one."
+          fi
+
+  tests:
+    name: tests
+    needs: top
+    if: needs.top.outputs.is_top == 'true'
+    uses: ./.github/workflows/pr.yaml
+
+  lint:
+    name: lint
+    needs: top
+    if: needs.top.outputs.is_top == 'true'
+    # lint.yaml asks for these; a called workflow gets no more than its caller.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    uses: ./.github/workflows/lint.yaml
