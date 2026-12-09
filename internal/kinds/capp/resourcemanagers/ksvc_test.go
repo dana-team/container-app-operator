@@ -333,7 +333,7 @@ func TestKnativeServiceManagerCleanUp(t *testing.T) {
 
 func TestSetAutoScaler(t *testing.T) {
 	defaults := cappv1alpha1.AutoscaleConfig{
-		RPS: 200, CPU: 80, Memory: 70, Concurrency: 10, ActivationScale: 3,
+		RPS: 200, CPU: 80, Memory: 70, Concurrency: 10, ActivationScale: 3, MaxActivationScale: ptr.To(5),
 	}
 
 	t.Run("uses HPA class and cpu target from autoscale config", func(t *testing.T) {
@@ -382,7 +382,7 @@ func TestSetAutoScaler(t *testing.T) {
 		require.NotContains(t, got, kautoscaling.ActivationScaleKey)
 	})
 
-	t.Run("omits min-scale and sets activation-scale from config when MinReplicas is unset", func(t *testing.T) {
+	t.Run("omits min-scale and sets cluster default activation-scale when MinReplicas is unset", func(t *testing.T) {
 		capp := cappv1alpha1.Capp{
 			ObjectMeta: metav1.ObjectMeta{Name: cappName},
 			Spec:       cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{Metric: kautoscaling.CPU}},
@@ -390,6 +390,35 @@ func TestSetAutoScaler(t *testing.T) {
 		got := setAutoScaler(capp, defaults)
 		require.NotContains(t, got, kautoscaling.MinScaleAnnotationKey)
 		require.Equal(t, "3", got[kautoscaling.ActivationScaleKey])
+	})
+
+	t.Run("sets activation-scale from capp when ActivationScale is set", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec:       cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{Metric: kautoscaling.CPU, ActivationScale: ptr.To(int32(2))}},
+		}
+		got := setAutoScaler(capp, defaults)
+		require.Equal(t, "2", got[kautoscaling.ActivationScaleKey])
+	})
+
+	t.Run("omits activation-scale when capp ActivationScale is 1", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec:       cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{Metric: kautoscaling.CPU, ActivationScale: ptr.To(int32(1))}},
+		}
+		got := setAutoScaler(capp, defaults)
+		require.NotContains(t, got, kautoscaling.ActivationScaleKey)
+	})
+
+	t.Run("omits activation-scale when cluster default ActivationScale is 1 and capp does not set one", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec:       cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{Metric: kautoscaling.CPU}},
+		}
+		clusterDefaults := defaults
+		clusterDefaults.ActivationScale = 1
+		got := setAutoScaler(capp, clusterDefaults)
+		require.NotContains(t, got, kautoscaling.ActivationScaleKey)
 	})
 
 	t.Run("sets max-scale annotation when MaxReplicas is set", func(t *testing.T) {

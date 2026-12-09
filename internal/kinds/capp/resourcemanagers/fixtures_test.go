@@ -9,6 +9,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -64,11 +65,12 @@ func newCappConfig() *cappv1alpha1.CappConfig {
 		},
 		Spec: cappv1alpha1.CappConfigSpec{
 			AutoscaleConfig: cappv1alpha1.AutoscaleConfig{
-				RPS:             200,
-				CPU:             80,
-				Memory:          70,
-				Concurrency:     10,
-				ActivationScale: 3,
+				RPS:                200,
+				CPU:                80,
+				Memory:             70,
+				Concurrency:        10,
+				ActivationScale:    3,
+				MaxActivationScale: ptr.To(5),
 			},
 		},
 	}
