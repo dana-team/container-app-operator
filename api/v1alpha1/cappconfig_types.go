@@ -160,6 +160,8 @@ type DNSConfig struct {
 	IssuerRef IssuerRef `json:"issuerRef"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(self.maxActivationScale) || self.maxActivationScale >= self.activationScale",message="maxActivationScale must be greater than or equal to activationScale"
+// +kubebuilder:validation:XValidation:rule="!has(self.maxActivationScale) || self.maxActivationScale <= self.maxReplicasLimit",message="maxActivationScale must be less than or equal to maxReplicasLimit"
 type AutoscaleConfig struct {
 	// RPS is the desired requests per second to trigger upscaling.
 	// +kubebuilder:validation:Minimum=1
@@ -173,9 +175,17 @@ type AutoscaleConfig struct {
 	// Concurrency is the maximum concurrency of a Capp.
 	// +kubebuilder:validation:Minimum=1
 	Concurrency int `json:"concurrency"`
-	// ActivationScale is the default number of replicas used when a scale-to-zero Capp scales up from idle.
-	// +kubebuilder:validation:Minimum=2
+	// ActivationScale is the default activationScale for Capps that do not set one:
+	// the minimum number of replicas a scale-to-zero Capp scales up to when activated.
+	// A value of 1 uses Knative's default behavior (a single replica on activation).
+	// +kubebuilder:default:=3
+	// +kubebuilder:validation:Minimum=1
 	ActivationScale int `json:"activationScale"`
+	// MaxActivationScale is the maximum allowed value for a Capp's activationScale.
+	// It must be at least activationScale. When unset, Capps may not exceed activationScale.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	MaxActivationScale *int `json:"maxActivationScale,omitempty"`
 	// MinReplicasLimit is the global minimum scale. (maximum allowed value for minReplicas).
 	// +kubebuilder:validation:Minimum=1
 	MinReplicasLimit int `json:"minReplicasLimit"`
@@ -209,4 +219,13 @@ type CappConfigList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []CappConfig `json:"items"`
+}
+
+// GetMaxActivationScale returns the maximum allowed Capp activationScale,
+// falling back to ActivationScale when MaxActivationScale is unset.
+func (a AutoscaleConfig) GetMaxActivationScale() int {
+	if a.MaxActivationScale == nil {
+		return a.ActivationScale
+	}
+	return *a.MaxActivationScale
 }

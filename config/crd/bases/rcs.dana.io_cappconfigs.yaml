@@ -68,9 +68,12 @@ spec:
               autoscaleConfig:
                 properties:
                   activationScale:
-                    description: ActivationScale is the default number of replicas
-                      used when a scale-to-zero Capp scales up from idle.
-                    minimum: 2
+                    default: 3
+                    description: |-
+                      ActivationScale is the default activationScale for Capps that do not set one:
+                      the minimum number of replicas a scale-to-zero Capp scales up to when activated.
+                      A value of 1 uses Knative's default behavior (a single replica on activation).
+                    minimum: 1
                     type: integer
                   concurrency:
                     description: Concurrency is the maximum concurrency of a Capp.
@@ -78,6 +81,12 @@ spec:
                     type: integer
                   cpu:
                     description: CPU is the desired CPU utilization to trigger upscaling.
+                    minimum: 1
+                    type: integer
+                  maxActivationScale:
+                    description: |-
+                      MaxActivationScale is the maximum allowed value for a Capp's activationScale.
+                      It must be at least activationScale. When unset, Capps may not exceed activationScale.
                     minimum: 1
                     type: integer
                   maxReplicasLimit:
@@ -116,6 +125,13 @@ spec:
                 - minReplicasLimit
                 - rps
                 type: object
+                x-kubernetes-validations:
+                - message: maxActivationScale must be greater than or equal to activationScale
+                  rule: '!has(self.maxActivationScale) || self.maxActivationScale
+                    >= self.activationScale'
+                - message: maxActivationScale must be less than or equal to maxReplicasLimit
+                  rule: '!has(self.maxActivationScale) || self.maxActivationScale
+                    <= self.maxReplicasLimit'
               defaultResources:
                 description: |-
                   DefaultResources is the default resources to be assigned to Capp.

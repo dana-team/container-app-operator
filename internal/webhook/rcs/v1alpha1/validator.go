@@ -329,9 +329,17 @@ func validateScaleSpec(capp cappv1alpha1.Capp, autoscaleConfig cappv1alpha1.Auto
 		return fmt.Errorf("invalid maxReplicas %d: must be greater than or equal to minReplicas %d", *maxReplicas, *minReplicas)
 	}
 
-	if maxReplicas != nil && minReplicas == nil && int(*maxReplicas) < autoscaleConfig.ActivationScale {
-		return fmt.Errorf("invalid maxReplicas %d: must be greater than or equal to activationScale %d",
-			*maxReplicas, autoscaleConfig.ActivationScale)
+	if minReplicas == nil {
+		activationScale := capp.Spec.ScaleSpec.GetActivationScale(autoscaleConfig.ActivationScale)
+		if maxActivationScale := autoscaleConfig.GetMaxActivationScale(); activationScale > maxActivationScale {
+			return fmt.Errorf("invalid activationScale %d: must be less than or equal to global max activation scale %d",
+				activationScale, maxActivationScale)
+		}
+
+		if maxReplicas != nil && int(*maxReplicas) < activationScale {
+			return fmt.Errorf("invalid maxReplicas %d: must be greater than or equal to activationScale %d",
+				*maxReplicas, activationScale)
+		}
 	}
 
 	if scaleDelay != nil && int(*scaleDelay) > autoscaleConfig.MaxScaleDelay {

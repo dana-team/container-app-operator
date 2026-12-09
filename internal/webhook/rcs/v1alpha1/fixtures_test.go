@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/utils/ptr"
 )
 
 const (
@@ -65,9 +66,11 @@ func newCappConfig() *cappv1alpha1.CappConfig {
 		Spec: cappv1alpha1.CappConfigSpec{
 			AllowedHostnamePatterns: []cappv1alpha1.HostnamePattern{{Match: ".*"}},
 			AutoscaleConfig: cappv1alpha1.AutoscaleConfig{
-				MinReplicasLimit: 10,
-				MaxScaleDelay:    100,
-				MaxReplicasLimit: 10,
+				MinReplicasLimit:   10,
+				MaxScaleDelay:      100,
+				MaxReplicasLimit:   10,
+				ActivationScale:    3,
+				MaxActivationScale: ptr.To(3),
 			},
 		},
 	}

@@ -152,6 +152,7 @@ type ImageUpdateSemver struct {
 }
 
 // ScaleSpec defines the scale specification for the Capp.
+// +kubebuilder:validation:XValidation:rule="!has(self.maxReplicas) || has(self.minReplicas) || !has(self.activationScale) || self.maxReplicas >= self.activationScale",message="maxReplicas must be greater than or equal to activationScale when minReplicas is unset"
 type ScaleSpec struct {
 	// Metric defines which metric type is watched by the Autoscaler.
 	// Possible values examples: "concurrency", "rps", "cpu", "memory".
@@ -168,6 +169,14 @@ type ScaleSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	// +optional
 	MaxReplicas *int32 `json:"maxReplicas,omitempty"`
+
+	// ActivationScale is the minimum number of replicas the Capp scales up to when activated from zero.
+	// It is only applied when MinReplicas is unset. When unset, the CappConfig's activationScale is used.
+	// A value of 1 uses Knative's default behavior (a single replica on activation).
+	// It must not exceed the CappConfig's maxActivationScale.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	ActivationScale *int32 `json:"activationScale,omitempty"`
 
 	// ScaleDelaySeconds is the delay in seconds before the Autoscaler scales down the Capp to zero.
 	// +kubebuilder:validation:Minimum=0
@@ -589,4 +598,12 @@ type CappList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Capp `json:"items"`
+}
+
+// GetActivationScale returns the Capp's activationScale, or the cluster default when unset.
+func (s ScaleSpec) GetActivationScale(clusterDefault int) int {
+	if s.ActivationScale == nil {
+		return clusterDefault
+	}
+	return int(*s.ActivationScale)
 }
