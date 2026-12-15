@@ -202,7 +202,23 @@ var _ = Describe("Validate capp creation", func() {
 			return ksvc.Spec.Template.Annotations[autoscaling.ActivationScaleKey]
 		}, consts.Timeout, consts.Interval).Should(Equal("2"))
 
-		By("Updating Capp with maxReplicas below activationScale while minReplicas is unset")
+		By("Updating Capp with minReplicas 0")
+		err = retry.RetryOnConflict(utils.NewRetryOnConflictBackoff(), func() error {
+			capp := utils.GetCapp(k8sClient, createdCapp.Name, createdCapp.Namespace)
+			capp.Spec.ScaleSpec.MinReplicas = ptr.To(int32(0))
+			return utils.UpdateResource(k8sClient, capp)
+		})
+		Expect(err).ToNot(HaveOccurred())
+
+		By("Verifying KSVC keeps activation-scale alongside min-scale 0")
+		Eventually(func() bool {
+			ksvc := &knativev1.Service{}
+			utils.GetResource(k8sClient, ksvc, createdCapp.Name, createdCapp.Namespace)
+			annotations := ksvc.Spec.Template.Annotations
+			return annotations[autoscaling.MinScaleAnnotationKey] == "0" && annotations[autoscaling.ActivationScaleKey] == "2"
+		}, consts.Timeout, consts.Interval).Should(BeTrue())
+
+		By("Updating Capp with maxReplicas below activationScale while minReplicas is 0")
 		err = retry.RetryOnConflict(utils.NewRetryOnConflictBackoff(), func() error {
 			capp := utils.GetCapp(k8sClient, createdCapp.Name, createdCapp.Namespace)
 			capp.Spec.ScaleSpec.MaxReplicas = ptr.To(int32(1))

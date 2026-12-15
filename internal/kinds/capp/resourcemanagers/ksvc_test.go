@@ -382,6 +382,40 @@ func TestSetAutoScaler(t *testing.T) {
 		require.NotContains(t, got, kautoscaling.ActivationScaleKey)
 	})
 
+	t.Run("sets min-scale 0 and cluster default activation-scale when MinReplicas is 0", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec:       cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{Metric: kautoscaling.CPU, MinReplicas: ptr.To(int32(0))}},
+		}
+		got := setAutoScaler(capp, defaults)
+		require.Equal(t, "0", got[kautoscaling.MinScaleAnnotationKey])
+		require.Equal(t, "3", got[kautoscaling.ActivationScaleKey])
+	})
+
+	t.Run("sets min-scale 0 and activation-scale from capp when MinReplicas is 0", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec: cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{
+				Metric: kautoscaling.CPU, MinReplicas: ptr.To(int32(0)), ActivationScale: ptr.To(int32(4)),
+			}},
+		}
+		got := setAutoScaler(capp, defaults)
+		require.Equal(t, "0", got[kautoscaling.MinScaleAnnotationKey])
+		require.Equal(t, "4", got[kautoscaling.ActivationScaleKey])
+	})
+
+	t.Run("omits activation-scale when MinReplicas is 0 and capp ActivationScale is 1", func(t *testing.T) {
+		capp := cappv1alpha1.Capp{
+			ObjectMeta: metav1.ObjectMeta{Name: cappName},
+			Spec: cappv1alpha1.CappSpec{ScaleSpec: cappv1alpha1.ScaleSpec{
+				Metric: kautoscaling.CPU, MinReplicas: ptr.To(int32(0)), ActivationScale: ptr.To(int32(1)),
+			}},
+		}
+		got := setAutoScaler(capp, defaults)
+		require.Equal(t, "0", got[kautoscaling.MinScaleAnnotationKey])
+		require.NotContains(t, got, kautoscaling.ActivationScaleKey)
+	})
+
 	t.Run("omits min-scale and sets cluster default activation-scale when MinReplicas is unset", func(t *testing.T) {
 		capp := cappv1alpha1.Capp{
 			ObjectMeta: metav1.ObjectMeta{Name: cappName},
