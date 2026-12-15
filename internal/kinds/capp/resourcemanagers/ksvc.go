@@ -258,9 +258,13 @@ func setAutoScaler(capp cappv1alpha1.Capp, defaults cappv1alpha1.AutoscaleConfig
 
 	if capp.Spec.ScaleSpec.MinReplicas != nil {
 		autoScaleAnnotations[kautoscaling.MinScaleAnnotationKey] = fmt.Sprintf("%d", *capp.Spec.ScaleSpec.MinReplicas)
-	} else if activationScale := capp.Spec.ScaleSpec.GetActivationScale(defaults.ActivationScale); activationScale > 1 {
+	}
+
+	if capp.Spec.ScaleSpec.ScalesToZero() {
 		// Knative rejects activation-scale values below 2; omitting the annotation gives its default of 1.
-		autoScaleAnnotations[kautoscaling.ActivationScaleKey] = fmt.Sprintf("%d", activationScale)
+		if activationScale := capp.Spec.ScaleSpec.GetActivationScale(defaults.ActivationScale); activationScale > 1 {
+			autoScaleAnnotations[kautoscaling.ActivationScaleKey] = fmt.Sprintf("%d", activationScale)
+		}
 	}
 
 	if capp.Spec.ScaleSpec.MaxReplicas != nil {
