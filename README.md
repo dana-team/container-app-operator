@@ -29,6 +29,7 @@ The `container-app-operator` project can work as a standalone solution, but is m
 
 - [x] Support for autoscaler (`HPA` or `KPA`) according to the chosen `scaleMetric` (`concurrency`, `rps`, `cpu`, `memory`) with default settings.
 - [x] Support for setting minimum replicas per Capp (`minReplicas`) with a global maximum limit.
+- [x] Support for setting the activation scale per Capp (`activationScale`), with a cluster default and a global maximum limit set in the `CappConfig`.
 - [x] Support for HTTP/HTTPS `DomainMapping` for accessing applications via `Ingress`/`Route`.
 - [x] Support for `DNS Records` lifecycle management based on the `hostname` API field (using a white-list approach for validation).
 - [x] Support for `Certificate` lifecycle management based on the `hostname` API field.
@@ -154,6 +155,7 @@ spec:
     memory: 70
     concurrency: 10
     activationScale: 3
+    maxActivationScale: 3
     globalMinScale: 10
   dnsConfig:
     zone: "capp-zone.com."

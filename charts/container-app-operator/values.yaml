@@ -128,8 +128,10 @@ config:
     memory: 70
     # -- The default concurrency limit for autoscaling.
     concurrency: 10
-    # -- The default activation scale (minimum replicas before scaling starts).
+    # -- The default activationScale for Capps that do not set one (minimum replicas started when scaling up from zero). A value of 1 uses Knative's default of a single replica.
     activationScale: 3
+    # -- The maximum activationScale a Capp may set. Must be at least activationScale. When unset, Capps may not exceed activationScale.
+    maxActivationScale: 3
     # -- The global minimum scale (maximum allowed value for minReplicas).
     minReplicasLimit: 10
     # -- The global maximum scale (maximum allowed value for maxReplicas).

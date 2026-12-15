@@ -10,6 +10,7 @@ spec:
     memory: 70
     concurrency: 10
     activationScale: 3
+    maxActivationScale: 3
     minReplicasLimit: 10
     maxReplicasLimit: 100
     maxScaleDelay: 3600

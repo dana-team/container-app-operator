@@ -8989,11 +8989,13 @@ spec:
                       a SemVer range.
                     properties:
                       prefix:
-                        description: Prefix is removed literally and case-sensitively
-                          before SemVer evaluation.
+                        description: |-
+                          Prefix is removed literally and case-sensitively before SemVer evaluation.
+                          For example, "v" accepts "v1.2.3" but not "1.2.3".
                         type: string
                       range:
-                        description: Range is a Masterminds SemVer constraint.
+                        description: Range is a Masterminds SemVer constraint, such
+                          as ">=1.0.0 <2.0.0".
                         minLength: 1
                         type: string
                     required:
@@ -9131,6 +9133,15 @@ spec:
               scaleSpec:
                 description: ScaleSpec holds the Capp scaling configuration.
                 properties:
+                  activationScale:
+                    description: |-
+                      ActivationScale is the minimum number of replicas the Capp scales up to when activated from zero.
+                      It is only applied when MinReplicas is unset. When unset, the CappConfig's activationScale is used.
+                      A value of 1 uses Knative's default behavior (a single replica on activation).
+                      It must not exceed the CappConfig's maxActivationScale.
+                    format: int32
+                    minimum: 1
+                    type: integer
                   maxReplicas:
                     description: MaxReplicas is the maximum number of replicas for
                       the Capp.
@@ -9161,6 +9172,11 @@ spec:
                     minimum: 0
                     type: integer
                 type: object
+                x-kubernetes-validations:
+                - message: maxReplicas must be greater than or equal to activationScale
+                    when minReplicas is unset
+                  rule: '!has(self.maxReplicas) || has(self.minReplicas) || !has(self.activationScale)
+                    || self.maxReplicas >= self.activationScale'
               state:
                 default: enabled
                 description: |-
@@ -9347,6 +9363,10 @@ spec:
                     description: LastObservedTime is when registry discovery last
                       completed.
                     format: date-time
+                    type: string
+                  observedSecretResourceVersion:
+                    description: ObservedSecretResourceVersion identifies the credential
+                      Secret used for the latest observation.
                     type: string
                   observedSource:
                     description: ObservedSource identifies the image source that produced
