@@ -627,7 +627,7 @@ func TestValidateScaleSpec(t *testing.T) {
 			},
 		},
 		{
-			name:        "rejects when maxReplicas is less than activationScale and minReplicas is zero",
+			name:        "rejects when maxReplicas is less than activationScale and minReplicas is unset",
 			maxReplicas: ptr.To(int32(1)),
 			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
 				MinReplicasLimit:   10,
@@ -640,7 +640,7 @@ func TestValidateScaleSpec(t *testing.T) {
 			wantErrContains: []string{maxReplicasErrMsg, "activationScale"},
 		},
 		{
-			name:        "allows when maxReplicas equals activationScale and minReplicas is zero",
+			name:        "allows when maxReplicas equals activationScale and minReplicas is unset",
 			maxReplicas: ptr.To(int32(2)),
 			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
 				MinReplicasLimit:   10,
@@ -678,6 +678,46 @@ func TestValidateScaleSpec(t *testing.T) {
 		{
 			name:            "allows when activationScale equals maxActivationScale",
 			activationScale: ptr.To(int32(5)),
+			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
+				MinReplicasLimit:   10,
+				MaxScaleDelay:      100,
+				MaxReplicasLimit:   10,
+				ActivationScale:    3,
+				MaxActivationScale: ptr.To(5),
+			},
+		},
+		{
+			name:        "rejects when maxReplicas is less than activationScale and minReplicas is 0",
+			minReplicas: ptr.To(int32(0)),
+			maxReplicas: ptr.To(int32(1)),
+			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
+				MinReplicasLimit:   10,
+				MaxScaleDelay:      100,
+				MaxReplicasLimit:   10,
+				ActivationScale:    3,
+				MaxActivationScale: ptr.To(5),
+			},
+			activationScale: ptr.To(int32(2)),
+			wantErrContains: []string{maxReplicasErrMsg, "activationScale"},
+		},
+		{
+			name:            "rejects activationScale above maxActivationScale when minReplicas is 0",
+			minReplicas:     ptr.To(int32(0)),
+			activationScale: ptr.To(int32(6)),
+			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
+				MinReplicasLimit:   10,
+				MaxScaleDelay:      100,
+				MaxReplicasLimit:   10,
+				ActivationScale:    3,
+				MaxActivationScale: ptr.To(5),
+			},
+			wantErrContains: []string{"invalid activationScale 6", "max activation scale 5"},
+		},
+		{
+			name:            "allows activationScale at maxActivationScale when minReplicas is 0",
+			minReplicas:     ptr.To(int32(0)),
+			activationScale: ptr.To(int32(5)),
+			maxReplicas:     ptr.To(int32(5)),
 			autoscaleConfig: cappv1alpha1.AutoscaleConfig{
 				MinReplicasLimit:   10,
 				MaxScaleDelay:      100,

@@ -9136,7 +9136,8 @@ spec:
                   activationScale:
                     description: |-
                       ActivationScale is the minimum number of replicas the Capp scales up to when activated from zero.
-                      It is only applied when MinReplicas is unset. When unset, the CappConfig's activationScale is used.
+                      It is only applied when the Capp can scale to zero, that is when MinReplicas is unset or 0.
+                      When unset, the CappConfig's activationScale is used.
                       A value of 1 uses Knative's default behavior (a single replica on activation).
                       It must not exceed the CappConfig's maxActivationScale.
                     format: int32
@@ -9174,9 +9175,9 @@ spec:
                 type: object
                 x-kubernetes-validations:
                 - message: maxReplicas must be greater than or equal to activationScale
-                    when minReplicas is unset
-                  rule: '!has(self.maxReplicas) || has(self.minReplicas) || !has(self.activationScale)
-                    || self.maxReplicas >= self.activationScale'
+                    when minReplicas is unset or 0
+                  rule: '!has(self.maxReplicas) || (has(self.minReplicas) && self.minReplicas
+                    > 0) || !has(self.activationScale) || self.maxReplicas >= self.activationScale'
               state:
                 default: enabled
                 description: |-
