@@ -497,6 +497,48 @@ func TestPrepareResourceTimeoutSeconds(t *testing.T) {
 	}
 }
 
+func TestPrepareResourceVolumeMountsReadOnly(t *testing.T) {
+	const (
+		nfsVolumeName       = "nfs-data"
+		configMapVolumeName = "settings"
+	)
+
+	tests := []struct {
+		name         string
+		volumeName   string
+		readOnly     bool
+		wantReadOnly bool
+	}{
+		{name: "keeps NFS mounts writable", volumeName: nfsVolumeName},
+		{name: "preserves an explicit read-only NFS mount", volumeName: nfsVolumeName, readOnly: true, wantReadOnly: true},
+		{name: "still defaults ConfigMap mounts to read-only", volumeName: configMapVolumeName, wantReadOnly: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			km, _ := newKsvcManager(newFakeClient(newKsvcScheme()))
+			capp := newKsvcCapp()
+			capp.Spec.VolumesSpec.NFSVolumes = []cappv1alpha1.NFSVolume{{Name: nfsVolumeName}}
+			podSpec := &capp.Spec.ConfigurationSpec.Template.Spec.PodSpec
+			podSpec.Volumes = []corev1.Volume{{
+				Name:         configMapVolumeName,
+				VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{}},
+			}}
+			podSpec.Containers[0].VolumeMounts = []corev1.VolumeMount{
+				{Name: tc.volumeName, MountPath: "/mnt", ReadOnly: tc.readOnly},
+			}
+
+			got := km.prepareResource(capp, context.Background()).Spec.Template.Spec
+
+			require.Equal(t, tc.wantReadOnly, got.Containers[0].VolumeMounts[0].ReadOnly)
+			require.Len(t, got.Volumes, 2)
+			require.Equal(t, nfsVolumeName, got.Volumes[1].Name)
+			require.NotNil(t, got.Volumes[1].PersistentVolumeClaim)
+			require.Equal(t, nfsVolumeName, got.Volumes[1].PersistentVolumeClaim.ClaimName)
+		})
+	}
+}
+
 func TestKnativeServiceManagerTemplateApplied(t *testing.T) {
 	ctx := context.Background()
 	km, _ := newKsvcManager(newFakeClient(newKsvcScheme()))
