@@ -80,6 +80,19 @@ func (k KnativeServiceManager) prepareResource(capp cappv1alpha1.Capp, ctx conte
 		},
 	}
 
+	// NFS volumes must be added before defaulting, because Knative forces readOnly on mounts whose volume it cannot
+	// identify as writable.
+	for _, nfsVolume := range capp.Spec.VolumesSpec.NFSVolumes {
+		knativeService.Spec.Template.Spec.Volumes = append(knativeService.Spec.Template.Spec.Volumes, corev1.Volume{
+			Name: nfsVolume.Name,
+			VolumeSource: corev1.VolumeSource{
+				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+					ClaimName: nfsVolume.Name,
+				},
+			},
+		})
+	}
+
 	// set defaults
 	knativeService.Spec.Template.Spec.EnableServiceLinks = new(bool)
 	knativeService.Spec.ConfigurationSpec.SetDefaults(ctx)
@@ -94,17 +107,6 @@ func (k KnativeServiceManager) prepareResource(capp cappv1alpha1.Capp, ctx conte
 		timeout = nil
 	}
 	knativeService.Spec.Template.Spec.TimeoutSeconds = timeout
-
-	for _, nfsVolume := range capp.Spec.VolumesSpec.NFSVolumes {
-		knativeService.Spec.Template.Spec.Volumes = append(knativeService.Spec.Template.Spec.Volumes, corev1.Volume{
-			Name: nfsVolume.Name,
-			VolumeSource: corev1.VolumeSource{
-				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-					ClaimName: nfsVolume.Name,
-				},
-			},
-		})
-	}
 
 	knativeService.Spec.Template.Annotations = cappmeta.MergeMaps(knativeServiceAnnotations, setAutoScaler(capp, k.CappConfig.Spec.AutoscaleConfig))
 	knativeService.Spec.Template.Labels = knativeServiceLabels
