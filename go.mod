@@ -29,7 +29,7 @@ require (
 	knative.dev/pkg v0.0.0-20261128164806-08c708b0ca6b
 	knative.dev/serving v0.51.2
 	sigs.k8s.io/controller-runtime v0.25.3
-	sigs.k8s.io/gateway-api v1.7.0
+	sigs.k8s.io/gateway-api v1.7.1
 )
 
 require (
