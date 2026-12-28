@@ -28,6 +28,8 @@ const (
 	nfsServer = "nfs.example.com"
 	nfsPath   = "/export"
 	nfsPathV2 = "/export/v2"
+	nfsV3     = "3"
+	nfsV4     = "4"
 )
 
 func newNFSPVCScheme() *runtime.Scheme {
@@ -45,10 +47,11 @@ func newNFSPVCManager(k8sClient client.Client) NFSPVCManager {
 
 func newNFSVolume(name, path string) cappv1alpha1.NFSVolume {
 	return cappv1alpha1.NFSVolume{
-		Name:     name,
-		Server:   nfsServer,
-		Path:     path,
-		Capacity: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")},
+		Name:       name,
+		Server:     nfsServer,
+		Path:       path,
+		Capacity:   corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")},
+		NFSVersion: nfsV4,
 	}
 }
 
@@ -90,6 +93,7 @@ func TestNFSPVCManagerCreateOrUpdate(t *testing.T) {
 		require.NoError(t, nm.K8sClient.Get(ctx, keyA, got))
 		require.Equal(t, nfsServer, got.Spec.Server)
 		require.Equal(t, nfsPath, got.Spec.Path)
+		require.Equal(t, nfsV4, got.Spec.NfsVersion)
 		require.Equal(t, cappName, got.OwnerReferences[0].Name)
 	})
 
@@ -104,6 +108,19 @@ func TestNFSPVCManagerCreateOrUpdate(t *testing.T) {
 		got := &nfspvcv1alpha1.NfsPvc{}
 		require.NoError(t, nm.K8sClient.Get(ctx, keyA, got))
 		require.Equal(t, nfsPathV2, got.Spec.Path)
+	})
+
+	t.Run("updates when NFS version differs", func(t *testing.T) {
+		nm := newNFSPVCManager(newFakeClient(newNFSPVCScheme()))
+		existing := newNFSPVC()
+		existing.Spec.NfsVersion = nfsV3
+		require.NoError(t, nm.K8sClient.Create(ctx, existing))
+
+		require.NoError(t, nm.createOrUpdate(ctx, cappWithVolumes(newNFSVolume(nfsVolA, nfsPath))))
+
+		got := &nfspvcv1alpha1.NfsPvc{}
+		require.NoError(t, nm.K8sClient.Get(ctx, keyA, got))
+		require.Equal(t, nfsV4, got.Spec.NfsVersion)
 	})
 
 	t.Run("creates multiple NFSPVCs from spec", func(t *testing.T) {

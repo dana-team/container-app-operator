@@ -46,6 +46,7 @@ Defines NFS persistent storage volumes with:
 - `server`: NFS server address
 - `path`: Export path
 - `capacity`: Storage size (e.g., `200Gi`)
+- `nfsVersion`: NFS protocol version: `3`, `4`, `4.1` or `4.2`, as a quoted string (default: `"4"`). It takes effect when the volume is first created; changing it does not remount an existing volume.
 
 ### `imageUpdate`
 Tracks one container image through a registry and overlays that container with a resolved immutable digest. Image modes are mutually exclusive: without `imageUpdate`, every container needs an `image`; with `imageUpdate`, its named container must omit `image` while every other container still needs one. Switching modes is one Capp update: add `imageUpdate` while removing the tracked container's `image`, or remove `imageUpdate` while adding a static `image`. Set `containerName`, a repository with an explicit registry host but no tag or digest, and a same-namespace `kubernetes.io/dockerconfigjson` Secret used only for registry discovery. The Secret is not added to workload image pulls; configure `imagePullSecrets` or the ServiceAccount separately.

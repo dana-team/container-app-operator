@@ -210,6 +210,13 @@ type NFSVolume struct {
 
 	// Capacity is the capacity of the volume.
 	Capacity corev1.ResourceList `json:"capacity"`
+
+	// NFSVersion is the NFS protocol version used to mount the volume.
+	// It takes effect when the volume is first created; changing it does not remount an existing volume.
+	// +kubebuilder:validation:Enum="3";"4";"4.1";"4.2"
+	// +kubebuilder:default:="4"
+	// +optional
+	NFSVersion string `json:"nfsVersion,omitempty"`
 }
 
 // RouteSpec defines the route specification for the Capp.
