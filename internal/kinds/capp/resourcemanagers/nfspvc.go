@@ -47,7 +47,8 @@ func (n NFSPVCManager) prepareResource(capp cappv1alpha1.Capp) []nfspvcv1alpha1.
 				AccessModes: []corev1.PersistentVolumeAccessMode{
 					corev1.ReadWriteMany, // We use ReadWriteMany as the access mode for NFS volumes, as they are shared across multiple pods(Knative revisions, autoscaler).
 				},
-				Capacity: nfsVolume.Capacity,
+				Capacity:   nfsVolume.Capacity,
+				NfsVersion: nfsVolume.NFSVersion,
 			},
 		}
 		nfsPvcs = append(nfsPvcs, nfsPvc)

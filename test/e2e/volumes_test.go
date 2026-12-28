@@ -60,6 +60,9 @@ var _ = Describe("Validate NFSPVC functionality", func() {
 		Expect(nfspvcObject.Labels[consts.CappResourceKey]).Should(Equal(testCapp.Name))
 		Expect(nfspvcObject.Labels[consts.ManagedByLabelKey]).Should(Equal(consts.CappKey))
 
+		By("Checking the NFSPVC uses the default NFS version")
+		Expect(nfspvcObject.Spec.NfsVersion).Should(Equal("4"))
+
 		By("Deleting the Capp instance")
 		utils.DeleteCapp(Default, k8sClient, testCapp)
 		Eventually(func() (bool, error) {

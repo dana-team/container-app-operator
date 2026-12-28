@@ -9212,6 +9212,17 @@ spec:
                           minLength: 1
                           pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                           type: string
+                        nfsVersion:
+                          default: "4"
+                          description: |-
+                            NFSVersion is the NFS protocol version used to mount the volume.
+                            It takes effect when the volume is first created; changing it does not remount an existing volume.
+                          enum:
+                          - "3"
+                          - "4"
+                          - "4.1"
+                          - "4.2"
+                          type: string
                         path:
                           description: Path is the exported path on the NFS server.
                           minLength: 1
